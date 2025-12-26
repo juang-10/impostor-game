@@ -2,16 +2,17 @@ import { useState, useEffect } from 'react';
 import Landing from './components/Landing';
 import Lobby from './components/Lobby';
 import GameScreen from './components/GameScreen';
+import VotingScreen from './components/VotingScreen';
+import ResultsScreen from './components/ResultsScreen';
 import { supabase, Room } from './lib/supabase';
 import { generateRoomCode, getRandomLocation } from './lib/gameData';
 
-type GameState = 'landing' | 'lobby' | 'playing' | 'finished';
+type GameState = 'landing' | 'lobby' | 'playing' | 'voting' | 'finished';
 
 function App() {
   const [gameState, setGameState] = useState<GameState>('landing');
   const [roomCode, setRoomCode] = useState('');
   const [playerId, setPlayerId] = useState('');
-  const [playerName, setPlayerName] = useState('');
   const [isHost, setIsHost] = useState(false);
   const [room, setRoom] = useState<Room | null>(null);
 
@@ -34,6 +35,8 @@ function App() {
 
           if (updatedRoom.status === 'playing') {
             setGameState('playing');
+          } else if (updatedRoom.status === 'voting') {
+            setGameState('voting');
           } else if (updatedRoom.status === 'finished') {
             setGameState('finished');
           }
@@ -75,7 +78,6 @@ function App() {
 
       setRoomCode(code);
       setPlayerId(playerData.id);
-      setPlayerName(name);
       setIsHost(true);
       setRoom(roomData);
       setGameState('lobby');
@@ -118,7 +120,6 @@ function App() {
 
       setRoomCode(code);
       setPlayerId(playerData.id);
-      setPlayerName(name);
       setIsHost(false);
       setRoom(roomData);
       setGameState('lobby');
@@ -166,16 +167,23 @@ function App() {
     if (!isHost || !roomCode) return;
 
     try {
-      const { error } = await supabase
-        .from('rooms')
-        .update({ status: 'finished' })
-        .eq('code', roomCode);
+      // If ending from playing state, go to voting first
+      if (gameState === 'playing') {
+        const { error } = await supabase
+          .from('rooms')
+          .update({ status: 'voting' })
+          .eq('code', roomCode);
 
-      if (error) throw error;
+        if (error) throw error;
+      } else {
+        // Otherwise go directly to finished
+        const { error } = await supabase
+          .from('rooms')
+          .update({ status: 'finished' })
+          .eq('code', roomCode);
 
-      setTimeout(() => {
-        window.location.reload();
-      }, 3000);
+        if (error) throw error;
+      }
     } catch (error) {
       console.error('Error ending game:', error);
     }
@@ -204,20 +212,30 @@ function App() {
         isImpostor={isImpostor}
         location={room?.current_location || null}
         isHost={isHost}
+        roomCode={roomCode}
         onEndGame={handleEndGame}
+      />
+    );
+  }
+
+  if (gameState === 'voting') {
+    return (
+      <VotingScreen
+        roomCode={roomCode}
+        playerId={playerId}
+        isHost={isHost}
       />
     );
   }
 
   if (gameState === 'finished') {
     return (
-      <div className="min-h-screen bg-gray-900 text-white flex items-center justify-center p-4">
-        <div className="text-center">
-          <h1 className="text-4xl font-bold mb-4">Game Over!</h1>
-          <p className="text-xl mb-2">The location was: <span className="font-bold text-blue-400">{room?.current_location}</span></p>
-          <p className="text-gray-400 mb-6">Reloading...</p>
-        </div>
-      </div>
+      <ResultsScreen
+        roomCode={roomCode}
+        playerId={playerId}
+        impostorId={room?.impostor_player_id || ''}
+        location={room?.current_location || 'Unknown'}
+      />
     );
   }
 

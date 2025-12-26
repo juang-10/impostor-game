@@ -8,7 +8,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 export interface Room {
   id: string;
   code: string;
-  status: 'waiting' | 'playing' | 'finished';
+  status: 'waiting' | 'playing' | 'voting' | 'finished';
   current_location: string | null;
   impostor_player_id: string | null;
   created_at: string;
@@ -19,5 +19,13 @@ export interface Player {
   room_code: string;
   name: string;
   is_host: boolean;
+  created_at: string;
+}
+
+export interface Vote {
+  id: string;
+  room_code: string;
+  voter_id: string;
+  voted_for_id: string;
   created_at: string;
 }

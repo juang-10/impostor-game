@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react';
-import { Clock, AlertCircle, MapPin } from 'lucide-react';
+import { Clock, AlertCircle, MapPin, Vote } from 'lucide-react';
 import { GAME_DURATION } from '../lib/gameData';
+import { supabase } from '../lib/supabase';
 
 interface GameScreenProps {
   isImpostor: boolean;
   location: string | null;
   isHost: boolean;
+  roomCode: string;
   onEndGame: () => void;
 }
 
-export default function GameScreen({ isImpostor, location, isHost, onEndGame }: GameScreenProps) {
+export default function GameScreen({ isImpostor, location, isHost, roomCode, onEndGame }: GameScreenProps) {
   const [timeLeft, setTimeLeft] = useState(GAME_DURATION);
+  const [isStartingVote, setIsStartingVote] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
+          // Auto-start voting when timer ends
+          if (isHost) {
+            handleStartVoting();
+          }
           return 0;
         }
         return prev - 1;
@@ -24,7 +31,25 @@ export default function GameScreen({ isImpostor, location, isHost, onEndGame }: 
     }, 1000);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [isHost]);
+
+  const handleStartVoting = async () => {
+    if (!isHost || isStartingVote) return;
+
+    setIsStartingVote(true);
+    try {
+      const { error } = await supabase
+        .from('rooms')
+        .update({ status: 'voting' })
+        .eq('code', roomCode);
+
+      if (error) throw error;
+    } catch (error) {
+      console.error('Error starting voting:', error);
+      alert('Failed to start voting. Please try again.');
+      setIsStartingVote(false);
+    }
+  };
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -82,17 +107,27 @@ export default function GameScreen({ isImpostor, location, isHost, onEndGame }: 
         </div>
 
         {isHost && (
-          <button
-            onClick={onEndGame}
-            className="w-full bg-red-600 hover:bg-red-700 py-4 rounded-lg font-semibold transition-colors"
-          >
-            End Game
-          </button>
+          <div className="space-y-3">
+            <button
+              onClick={handleStartVoting}
+              disabled={isStartingVote}
+              className="w-full bg-yellow-600 hover:bg-yellow-700 disabled:bg-gray-700 disabled:cursor-not-allowed py-4 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2"
+            >
+              <Vote size={20} />
+              {isStartingVote ? 'Starting Vote...' : 'Start Voting'}
+            </button>
+            <button
+              onClick={onEndGame}
+              className="w-full bg-red-600 hover:bg-red-700 py-4 rounded-lg font-semibold transition-colors"
+            >
+              End Game
+            </button>
+          </div>
         )}
 
-        {timeLeft === 0 && (
+        {timeLeft === 0 && !isHost && (
           <div className="bg-yellow-600 rounded-lg p-4 text-center font-semibold">
-            Time's up! Start voting!
+            Time's up! Waiting for host to start voting...
           </div>
         )}
       </div>
